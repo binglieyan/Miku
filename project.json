@@ -8,57 +8,57 @@
 		{
 			"en-us" : 
 			{
-				"ui_12_hour" : "12-Hour",
-				"ui_24_hour" : "24-Hour",
-				"ui_background_music" : "Background Music (needs bgm.flac)",
-				"ui_display_mode" : "Display Mode",
-				"ui_fall_speed" : "Fall Speed",
-				"ui_fill" : "Fill",
-				"ui_fit" : "Fit",
-				"ui_music_volume" : "Music Volume",
-				"ui_offset_x" : "Horizontal Offset (+ = right)",
-				"ui_offset_y" : "Vertical Offset (+ = down)",
-				"ui_original_size" : "Original Size",
-				"ui_particle_count" : "Particle Count",
-				"ui_pink_particles" : "Pink Particles",
-				"ui_show_datetime" : "Show Date & Time",
-				"ui_time_format" : "Time Format (12/24h)"
+				"user_12_hour" : "12-Hour",
+				"user_24_hour" : "24-Hour",
+				"user_background_music" : "Background Music (needs bgm.flac)",
+				"user_display_mode" : "Display Mode",
+				"user_fall_speed" : "Fall Speed",
+				"user_fill" : "Fill",
+				"user_fit" : "Fit",
+				"user_music_volume" : "Music Volume",
+				"user_offset_x" : "Horizontal Offset (+ = right)",
+				"user_offset_y" : "Vertical Offset (+ = down)",
+				"user_original_size" : "Original Size",
+				"user_particle_count" : "Particle Count",
+				"user_pink_particles" : "Pink Particles",
+				"user_show_datetime" : "Show Date & Time",
+				"user_time_format" : "Time Format (12/24h)"
 			},
 			"zh-chs" : 
 			{
-				"ui_12_hour" : "12 小时制",
-				"ui_24_hour" : "24 小时制",
-				"ui_background_music" : "播放背景音乐（需 music/bgm.flac）",
-				"ui_display_mode" : "壁纸显示方式",
-				"ui_fall_speed" : "粒子速度",
-				"ui_fill" : "填充",
-				"ui_fit" : "等比缩放",
-				"ui_music_volume" : "背景音乐音量",
-				"ui_offset_x" : "水平偏移（正数向右）",
-				"ui_offset_y" : "垂直偏移（正数向下）",
-				"ui_original_size" : "原始尺寸",
-				"ui_particle_count" : "粒子数量",
-				"ui_pink_particles" : "使用粉色粒子",
-				"ui_show_datetime" : "显示日期时间",
-				"ui_time_format" : "时间制式（12/24 小时）"
+				"user_12_hour" : "12 小时制",
+				"user_24_hour" : "24 小时制",
+				"user_background_music" : "播放背景音乐（需 music/bgm.flac）",
+				"user_display_mode" : "壁纸显示方式",
+				"user_fall_speed" : "粒子速度",
+				"user_fill" : "填充",
+				"user_fit" : "等比缩放",
+				"user_music_volume" : "背景音乐音量",
+				"user_offset_x" : "水平偏移（正数向右）",
+				"user_offset_y" : "垂直偏移（正数向下）",
+				"user_original_size" : "原始尺寸",
+				"user_particle_count" : "粒子数量",
+				"user_pink_particles" : "使用粉色粒子",
+				"user_show_datetime" : "显示日期时间",
+				"user_time_format" : "时间制式（12/24 小时）"
 			},
 			"zh-cht" : 
 			{
-				"ui_12_hour" : "12 小时制",
-				"ui_24_hour" : "24 小时制",
-				"ui_background_music" : "播放背景音乐（需 music/bgm.flac）",
-				"ui_display_mode" : "壁纸显示方式",
-				"ui_fall_speed" : "粒子速度",
-				"ui_fill" : "填充",
-				"ui_fit" : "等比缩放",
-				"ui_music_volume" : "背景音乐音量",
-				"ui_offset_x" : "水平偏移（正数向右）",
-				"ui_offset_y" : "垂直偏移（正数向下）",
-				"ui_original_size" : "原始尺寸",
-				"ui_particle_count" : "粒子数量",
-				"ui_pink_particles" : "使用粉色粒子",
-				"ui_show_datetime" : "显示日期时间",
-				"ui_time_format" : "时间制式（12/24 小时）"
+				"user_12_hour" : "12 小时制",
+				"user_24_hour" : "24 小时制",
+				"user_background_music" : "播放背景音乐（需 music/bgm.flac）",
+				"user_display_mode" : "壁纸显示方式",
+				"user_fall_speed" : "粒子速度",
+				"user_fill" : "填充",
+				"user_fit" : "等比缩放",
+				"user_music_volume" : "背景音乐音量",
+				"user_offset_x" : "水平偏移（正数向右）",
+				"user_offset_y" : "垂直偏移（正数向下）",
+				"user_original_size" : "原始尺寸",
+				"user_particle_count" : "粒子数量",
+				"user_pink_particles" : "使用粉色粒子",
+				"user_show_datetime" : "显示日期时间",
+				"user_time_format" : "时间制式（12/24 小时）"
 			}
 		},
 		"properties" : 
@@ -69,7 +69,7 @@
 				"max" : 1000,
 				"min" : 0,
 				"order" : 100,
-				"text" : "ui_particle_count",
+				"text" : "user_particle_count",
 				"type" : "slider",
 				"value" : 500
 			},
@@ -79,7 +79,7 @@
 				"max" : 3500,
 				"min" : 500,
 				"order" : 101,
-				"text" : "ui_fall_speed",
+				"text" : "user_fall_speed",
 				"type" : "slider",
 				"value" : 2000
 			},
@@ -89,20 +89,20 @@
 				"options" : 
 				[
 					{
-						"label" : "ui_fill",
+						"label" : "user_fill",
 						"value" : "cover"
 					},
 					{
-						"label" : "ui_fit",
+						"label" : "user_fit",
 						"value" : "contain"
 					},
 					{
-						"label" : "ui_original_size",
+						"label" : "user_original_size",
 						"value" : "auto"
 					}
 				],
 				"order" : 102,
-				"text" : "ui_display_mode",
+				"text" : "user_display_mode",
 				"type" : "combo",
 				"value" : "cover"
 			},
@@ -110,7 +110,7 @@
 			{
 				"index" : 6,
 				"order" : 106,
-				"text" : "ui_show_datetime",
+				"text" : "user_show_datetime",
 				"type" : "bool",
 				"value" : true
 			},
@@ -118,7 +118,7 @@
 			{
 				"index" : 4,
 				"order" : 104,
-				"text" : "ui_background_music",
+				"text" : "user_background_music",
 				"type" : "bool",
 				"value" : false
 			},
@@ -128,7 +128,7 @@
 				"max" : 100,
 				"min" : -100,
 				"order" : 108,
-				"text" : "ui_offset_x",
+				"text" : "user_offset_x",
 				"type" : "slider",
 				"value" : 100
 			},
@@ -138,7 +138,7 @@
 				"max" : 100,
 				"min" : -100,
 				"order" : 109,
-				"text" : "ui_offset_y",
+				"text" : "user_offset_y",
 				"type" : "slider",
 				"value" : 90
 			},
@@ -146,7 +146,7 @@
 			{
 				"index" : 3,
 				"order" : 103,
-				"text" : "ui_pink_particles",
+				"text" : "user_pink_particles",
 				"type" : "bool",
 				"value" : false
 			},
@@ -156,16 +156,16 @@
 				"options" : 
 				[
 					{
-						"label" : "ui_24_hour",
+						"label" : "user_24_hour",
 						"value" : "24"
 					},
 					{
-						"label" : "ui_12_hour",
+						"label" : "user_12_hour",
 						"value" : "12"
 					}
 				],
 				"order" : 107,
-				"text" : "ui_time_format",
+				"text" : "user_time_format",
 				"type" : "combo",
 				"value" : "24"
 			},
@@ -175,7 +175,7 @@
 				"max" : 100,
 				"min" : 0,
 				"order" : 105,
-				"text" : "ui_music_volume",
+				"text" : "user_music_volume",
 				"type" : "slider",
 				"value" : 35
 			},
@@ -196,7 +196,7 @@
 	"tags" : [ "Anime" ],
 	"title" : "[雪中Miku] [4k] [原画师: 千夜QYS3]",
 	"type" : "Web",
-	"version" : 16,
+	"version" : 17,
 	"visibility" : "public",
 	"workshopid" : "3755473060",
 	"workshopurl" : "steam://url/CommunityFilePage/3755473060"

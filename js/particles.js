@@ -587,8 +587,22 @@ const DEFAULT_COUNT = 500;
 /** @type {number} 当前活跃粒子数。 */
 let _count = DEFAULT_COUNT;
 
-/** @type {number} 当前速度系数。 */
-let _speedFactor = 1;
+/** @type {number} 速度换算基准：speedFactor = SPEED_REF / aSpeed。 */
+const SPEED_REF = 1500;
+
+/** @type {number} 默认速度滑杆值：与 project.json 的 aSpeed 默认值保持一致。 */
+const DEFAULT_SPEED = 2000;
+
+/** @type {number} 默认速度系数（= SPEED_REF / DEFAULT_SPEED = 0.75）。 */
+const DEFAULT_SPEED_FACTOR = SPEED_REF / DEFAULT_SPEED;
+
+/**
+ * @type {number} 当前速度系数。
+ *
+ * 初始值必须是 DEFAULT_SPEED_FACTOR 而不能是 1：引擎未回传 aSpeed 时（直接用
+ * 浏览器预览壁纸）它就是生效值，取 1 会让落速比项目默认配置快约三分之一。
+ */
+let _speedFactor = DEFAULT_SPEED_FACTOR;
 
 /** @type {boolean} 当前粉色模式开关。 */
 let _pink = false;
@@ -1654,8 +1668,9 @@ export function setCount(n) {
  * @returns {void}
  */
 export function setSpeed(s) {
-  const x = s != null ? Number(s) : 2000;
-  _speedFactor = Number.isFinite(x) && x > 0 ? 1500 / x : 0.75;
+  const x = s != null ? Number(s) : DEFAULT_SPEED;
+  _speedFactor =
+    Number.isFinite(x) && x > 0 ? SPEED_REF / x : DEFAULT_SPEED_FACTOR;
   _writeComputeUniforms();
 }
 
