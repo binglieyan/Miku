@@ -26,7 +26,7 @@
 - **Temporal extrapolation** — particle positions are extrapolated in the vertex shader so the animation is decoupled from the monitor refresh rate
 - **Adjustable parameters** — particle count, fall speed, color (white/pink), and wallpaper display mode can be changed live from the Wallpaper Engine properties panel
 - **Background music** — off by default and looped when enabled; the toggle and volume are both in the properties panel. Wallpaper Engine allows autoplay; if a normal browser preview blocks `play()`, the player retries silently instead of showing a prompt
-- **Date & time overlay** — center-origin positioning, with default properties placing it at the bottom-right. The display language follows the browser; because CEF often forces English, system timezones in mainland China, Hong Kong, Macau, and Taiwan fall back to Chinese, while other locales use English. 12/24-hour format, visibility, and X/Y position are independent properties, and the clock refreshes on second boundaries
+- **Date & time overlay** — center-origin positioning, with default properties placing it at the bottom-right. The display language follows Wallpaper Engine's interface language (`applyGeneralProperties.language`: `zh-*` → Chinese, everything else → English); in a plain browser preview without engine callbacks it falls back to the browser language, then to Chinese-region timezone detection when CEF forces English. 12/24-hour format, visibility, and X/Y position are independent properties, and the clock refreshes on second boundaries
 - **CSS layer composition** — the background image stays on a CSS layer; a transparent WebGPU canvas overlays it with particles, and the browser compositor handles the blend
 - **Flicker-free changes** — particle buffers are preallocated at maximum capacity; changing the count only updates a uniform and the dispatch size, so existing particles keep their animation state
 - **Native 4K support** — optimized for high-resolution displays with `devicePixelRatio`-aware canvas sizing
@@ -52,8 +52,8 @@ Right-click the wallpaper in Wallpaper Engine → **Wallpaper** → **Properties
 
 > **Background music is off by default and no audio is shipped in this repository
 > (`.flac` only).** If your wallpaper folder has no `music/bgm.flac`, put your own
-> audio in `music/`, rename it to `bgm.flac`, switch to another wallpaper and back,
-> then enable the music toggle in the properties panel. Full instructions, including
+> audio in `music/`, rename it to `bgm.flac`, then enable the music toggle in the
+> properties panel (if it was already on and failed to load, switch it off and on again to re-read the file; no wallpaper switch or restart is needed). Full instructions, including
 > hidden file extensions and Workshop updates, are in
 > **[`music/README.en.md`](music/README.en.md)**.
 > mp3 / m4a / wav / ogg will not play; convert them to FLAC first
@@ -108,8 +108,9 @@ window.wallpaperPropertyListener.applyUserProperties(props)
         └──→ background.setDisplayMode() → update CSS background-size
 ```
 
-`datetime.js` chooses its display language from the browser, outside the properties
-panel. `settings.js` calls its `start()` at boot and forwards
+`datetime.js` prefers the display language from Wallpaper Engine's `applyGeneralProperties.language`
+(falling back to the browser / timezone heuristic outside the engine).
+`settings.js` calls its `start()` at boot and forwards
 `customtimeformat` / `customdatetime` / `customoffsetx` / `customoffsety` to the
 corresponding setters.
 

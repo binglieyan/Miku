@@ -68,19 +68,22 @@ music\
 > You will then see the full name, such as `bgm.mp3`. Rename it to `bgm.flac` and
 > confirm the warning about changing the extension.
 
-## Step 4: Reload the wallpaper
+## Step 4: Enable the music toggle (switch it off and on if needed)
 
-The audio element is read when the page loads, so you must reload after changing the
-file:
-
-- Switch to another wallpaper in **Installed**, then switch back; or
-- Restart Wallpaper Engine.
-
-Then open the wallpaper's **Properties** panel and check:
+Open the wallpaper's **Properties** panel and check:
 
 - **Background Music** is **on** — it is **off by default**, and a wallpaper with no
   audio file never requests one
 - **Music Volume** is not 0 (default: 35)
+
+You do not need to restart Wallpaper Engine or switch wallpapers after adding the
+file:
+
+- If the toggle was off, just turn it on; the player reads the new file.
+- If it was already on and hit a load failure, switch it **off and on again** to
+  re-read `bgm.flac`.
+- If there is still no sound, switch to another wallpaper and back, or restart
+  Wallpaper Engine, as a fallback.
 
 ---
 
@@ -132,7 +135,7 @@ everything else keeps working.
 |---|---|---|
 | No sound at all, and the file is mp3 / m4a / wav | **Wrong format; FLAC only** | Convert to FLAC (see above) |
 | No sound, but the filename looks correct | Extensions are hidden; the file is actually `bgm.flac.mp3` or `bgm.mp3` | Enable extensions and rename again |
-| No sound, and the file really is `bgm.flac` | The page was not reloaded | Switch to another wallpaper and back |
+| No sound, and the file really is `bgm.flac` | The file was added after the music toggle was already on, so the player has not re-read it | Switch **Background Music** off and on again; if still silent, switch wallpapers |
 | No sound, everything above is correct | **Background Music** is off (**default**) or the volume is 0 | Enable it and raise the volume in Properties |
 | Sound is very quiet | Default volume is 35 | Raise Music Volume |
 | Console shows `[audio] 音频加载失败（MediaError code …）` | 32-bit float FLAC, or a corrupted file | Convert to 16/24-bit FLAC; code 3 = decode failure, code 4 = missing/unsupported file |

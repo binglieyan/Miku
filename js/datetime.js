@@ -4,8 +4,10 @@
  * 纯展示模块：读取本地系统时间，渲染到 index.html 的 #datetime。
  * 由 settings.js 入口调用 start() 启动，属性通过 settings.js 转发到 setter。
  *
- * 显示语言优先看 Intl/navigator 的 zh-*；CEF 强制英文时用系统时区兜底，
- * 中国 / 香港 / 澳门 / 台湾时区按中文，其余英文。
+ * 显示语言优先跟随 Wallpaper Engine 通过 applyGeneralProperties 传入的界面
+ * 语言（zh-* 中文，其余英文）；没有引擎回调时（普通浏览器预览）才看
+ * Intl/navigator 的 zh-*，CEF 强制英文时用系统时区兜底，中国 / 香港 / 澳门 /
+ * 台湾时区按中文，其余英文。
  * 12/24 小时制由 customtimeformat 属性独立控制，与语言无关；
  * customdatetime 控制整层显隐，隐藏时停掉刷新定时器。
  *
@@ -248,7 +250,10 @@ function detectLocale() {
     return 'zh';
   }
 
-  const englishOnly = isEnTag(navTag || intlTag) || !navTag;
+  // navTag 为空时不能只凭 !navTag 就判成英文：若 intlTag 是 ja/fr 等非英文，
+  // 中国时区不应把它误判成中文。只有确实没有语言信息（两者都为空）或能确认
+  // 是英文（navTag 优先，其次 intlTag）时才用时区兜底。
+  const englishOnly = isEnTag(navTag || intlTag) || (!navTag && !intlTag);
   if (englishOnly && ZH_TIMEZONES.has(intl.timeZone)) {
     return 'zh';
   }
@@ -256,8 +261,8 @@ function detectLocale() {
   return 'en';
 }
 
-/** @type {ClockLocale} 当前语言对应的格式器。 */
-const _locale = LOCALES[detectLocale()];
+/** @type {ClockLocale} 当前语言对应的格式器（引擎语言可覆盖浏览器探测结果）。 */
+let _locale = LOCALES[detectLocale()];
 
 /**
  * 把任意输入钳制到 -100..100。
@@ -360,6 +365,32 @@ export function formatClock(now) {
     date: _locale.formatDate(now),
     time: _locale.formatTime(now, _hour12),
   };
+}
+
+/**
+ * 设置显示语言（由 Wallpaper Engine 的 applyGeneralProperties.language 调用）。
+ *
+ * 引擎传入界面语言代码（如 en-us / zh-chs / zh-cht）。本模块只提供中英两套
+ * 文案：zh-* 用中文，其余语言用英文；没有引擎回调的普通浏览器预览继续使用
+ * detectLocale() 的浏览器 / 时区启发式。
+ *
+ * @param {string} language - 引擎界面语言代码。
+ * @returns {void}
+ */
+export function setLanguage(language) {
+  if (typeof language !== 'string' || language === '') {
+    return;
+  }
+
+  const next = LOCALES[isZhTag(language) ? 'zh' : 'en'];
+  if (next === _locale) {
+    return;
+  }
+
+  _locale = next;
+  if (_started && _visible) {
+    render(new Date());
+  }
 }
 
 /**

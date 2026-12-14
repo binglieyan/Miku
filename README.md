@@ -25,7 +25,7 @@
 - **时间外推渲染** — 顶点着色器内对粒子位置进行时间外推，使动画与显示器刷新率解耦，告别帧率波动带来的卡顿感
 - **可调节参数** — 通过 Wallpaper Engine 属性面板实时调整粒子数量、降落速度、颜色（白/粉）和壁纸显示方式
 - **背景音乐** — 默认关闭，支持循环播放；音量与开关均在属性面板内可调。Wallpaper Engine 正常自动播放，普通浏览器预览若被策略拦截则静默退避重试，不弹提示打断观感
-- **日期时间** — 以屏幕中心为基准，默认参数把组件放到右下角；优先跟随浏览器语言，CEF 把语言固定成英文时用系统时区兜底，中国 / 港澳台时区显示中文，其余英文；12/24 小时制、显隐和 X/Y 位置均可从属性面板独立控制，按整秒边界刷新
+- **日期时间** — 以屏幕中心为基准，默认参数把组件放到右下角；显示语言优先跟随 Wallpaper Engine 界面语言（`applyGeneralProperties.language`，zh-* 中文、其余英文），普通浏览器预览没有引擎回调时回退到浏览器语言 / 中国时区启发式；12/24 小时制、显隐和 X/Y 位置均可从属性面板独立控制，按整秒边界刷新
 - **CSS 图层叠加** — 背景图片由 CSS 层常驻渲染，WebGPU 透明 canvas 叠加粒子层，浏览器合成器高效合成
 - **零闪烁切换** — 粒子缓冲区按最大容量预分配，调整数量时只改 uniform 与分发数量（不重建缓冲区），已有粒子保持动画状态不重置
 - **4K 原生支持** — 针对高分辨率显示器优化，结合 `devicePixelRatio` 自适应画布分辨率
@@ -50,8 +50,8 @@
 | 垂直偏移     | 滑块 | -100 – 100             | 90     | 0 = 屏幕中心，-100 = 上边缘，100 = 下边缘；默认靠近底部 |
 
 > **背景音乐默认关闭；仓库不附带音频文件（仅支持 `.flac`）**：如果你的壁纸包
-> 里没有 `music/bgm.flac`，把音频放进 `music/` 并改名成 `bgm.flac`，切换到别的
-> 壁纸再切回来，然后在属性面板里打开音乐开关。完整步骤（含扩展名被隐藏、
+> 里没有 `music/bgm.flac`，把音频放进 `music/` 并改名成 `bgm.flac`，然后在
+> 属性面板里打开音乐开关（若之前已经开着并加载失败，关掉再打开一次即可重新读取文件，不必切壁纸或重启）。完整步骤（含扩展名被隐藏、
 > Workshop 更新覆盖等常见坑）见 **[`music/README.md`](music/README.md)**。
 > mp3 / m4a / wav / ogg 不会播放，需先转成 flac（`ffmpeg -i 你的音乐.mp3 bgm.flac`）。
 > 没有该文件时壁纸其余部分照常运行，控制台只提示一次加载失败。
@@ -102,7 +102,7 @@ window.wallpaperPropertyListener.applyUserProperties(props)
         └──→ background.setDisplayMode() → CSS background-size 更新
 ```
 
-`datetime.js` 的日期语言由浏览器决定，不经过属性面板；`settings.js` 启动时调用它的 `start()`，并把 `customtimeformat` / `customdatetime` / `customoffsetx` / `customoffsety` 分别转发给对应的 setter。
+`datetime.js` 的日期语言优先跟随 Wallpaper Engine 通过 `applyGeneralProperties` 传入的界面语言（普通浏览器预览没有回调时回退到浏览器语言 / 时区启发式）；`settings.js` 启动时调用它的 `start()`，并把 `customtimeformat` / `customdatetime` / `customoffsetx` / `customoffsety` 分别转发给对应的 setter。
 
 ### WebGPU 粒子系统设计
 

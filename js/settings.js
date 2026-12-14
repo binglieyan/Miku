@@ -5,8 +5,9 @@
  * 监听 Wallpaper Engine 属性面板的变更并转发到各模块。
  *
  * 这是 Wallpaper Engine "web" 类型壁纸与引擎交互的唯一入口——
- * 引擎在属性变更时调用 applyUserProperties，传入变更的属性集合。
- * 模块职责：纯转发，不做业务逻辑。
+ * 引擎在属性变更时调用 applyUserProperties，并在加载 / 切换界面语言时调用
+ * applyGeneralProperties；模块职责：纯转发，不做业务逻辑。
+ * applyGeneralProperties 只取 language 转发给 datetime.setLanguage。
  *
  * 属性列表（本模块只处理这 10 项；project.json 里的 schemecolor 由引擎 UI 使用，
  * 不经 JS）：
@@ -27,6 +28,7 @@
 import { setMusicEnabled, setVolume, start as startMusic } from './audio.js';
 import { setDisplayMode } from './background.js';
 import {
+  setLanguage,
   setOffsetX,
   setOffsetY,
   setTimeFormat,
@@ -44,10 +46,18 @@ import { start, setCount, setSpeed, setPink } from './particles.js';
  */
 
 /**
+ * Wallpaper Engine 通用属性集合（applyGeneralProperties 传入）。
+ *
+ * @typedef {Object} WPGeneralProperties
+ * @property {string} [language] - 引擎界面语言代码（如 en-us / zh-chs / zh-cht）。
+ */
+
+/**
  * Wallpaper Engine 属性监听器类型定义。
  *
  * @typedef {Object} WPPropertyListener
  * @property {(props: WPProperties) => void} applyUserProperties - 属性回调。
+ * @property {(props: WPGeneralProperties) => void} applyGeneralProperties - 通用属性回调（界面语言）。
  */
 
 /**
@@ -124,6 +134,21 @@ window.wallpaperPropertyListener = {
     /** 背景音乐开关 */
     if (props.custommusic) {
       setMusicEnabled(props.custommusic.value);
+    }
+  },
+
+  /**
+   * 通用属性变更回调（由 Wallpaper Engine 调用，IDE 不可见）。
+   *
+   * 引擎在壁纸加载时与用户切换界面语言时调用，传入 {language}。语言只决定
+   * 日期时间层的中英文案；12/24 小时制仍由 customtimeformat 独立控制。
+   *
+   * @param {WPGeneralProperties} props - 通用属性集合。
+   * @returns {void}
+   */
+  applyGeneralProperties(props) {
+    if (props && props.language) {
+      setLanguage(props.language);
     }
   },
 };

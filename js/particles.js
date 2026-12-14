@@ -46,6 +46,14 @@ if (!canvas) {
 /** @type {number} */
 const FAR_PLANE_OFFSET = 1000;
 
+// z 轴两端的环绕缓冲（世界单位）：必须大于最快档（aSpeed=500 → speedFactor=3）
+// 下单步最大 z 位移：|velZ|max(≈3.771) × 3 + ΔwindZ(≈0.25) ≈ 11.6，取 16 留余量。
+// 远端用它把 z 环绕面推到远 fade 终点之外，近端用它让环绕落点落在相机后；
+// 两端都留出完全透明的过渡带，wrap 不会落在渐隐尚未完成的位置。同样必须在
+// 顶点着色器模板之前定义（模板会把它注入 WGSL）。
+/** @type {number} */
+const Z_WRAP_MARGIN = 16;
+
 // 物理步率（Hz）：JS 的步长（FIXED_STEP）、WGSL 的相位推进（PHASE_PER_STEP）与
 // 顶点外推的"分数步 → 相位"换算共用同一个值——三者必须一致，否则风场周期相对真实
 // 秒数漂移、或渲染外推与物理步进相位错配。同样必须在着色器模板之前定义。
@@ -161,8 +169,9 @@ struct Uniforms {
   extrapPhase:    f32,   // (accum / FIXED_STEP) / PHYSICS_HZ：分数步对应的相位增量
   worldHalf:      f32,   // 动态世界 x 半宽（由 JS 根据视锥计算）
   yHalf:          f32,   // 盒子世界：y 半高
-  zMin:           f32,   // 盒子世界：z 下限
-  zMax:           f32,   // 盒子世界：z 上限
+  zMin:           f32,   // 盒子世界：z 下限（远 fade 终点外再留 Z_WRAP_MARGIN）
+  zMax:           f32,   // 盒子世界：z 上限（相机后 Z_WRAP_MARGIN）
+  nearDist:       f32,   // 近距渐隐距离（随 speedFactor 放大，见 _writeRenderUniforms）
 }
 `;
 
@@ -183,8 +192,8 @@ struct Uniforms {
   speedFactor: f32,
   worldHalf:   f32,   // x 半宽
   yHalf:       f32,   // 盒子世界：y 半高（横屏下小于 x，竖屏/方形下更大）
-  zMin:        f32,   // 盒子世界：z 下限（可见深度带远端）
-  zMax:        f32,   // 盒子世界：z 上限（相机后 1 单位环绕落点）
+  zMin:        f32,   // 盒子世界：z 下限（远 fade 终点外再留 Z_WRAP_MARGIN）
+  zMax:        f32,   // 盒子世界：z 上限（相机后 Z_WRAP_MARGIN 环绕落点）
   cameraZ:     f32,   // 相机 Z（近处收敛系数需要每颗粒子的深度）
   count:       u32,
 }
@@ -250,12 +259,14 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
  * 近处收敛：与 compute shader 使用同一个 nearScale（dist < 500 起衰减、下限
  * 0.35），保证同一颗粒子在两侧得到同一段位移。
  * 近距处理：屏幕半径封顶 MAX_SR（防 1/dist 病态填充率尖峰），
- * dist < NEAR_DIST 的粒子 alpha 平滑渐隐至 0（镜头前"化开"，替代贴脸圆盘）。
+ * dist < u.nearDist 的粒子 alpha 平滑渐隐至 0（镜头前"化开"，替代贴脸圆盘）。
+ * nearDist 由 JS 按 speedFactor 放大（默认 35，最快档 96），让单步 z 位移最大
+ * 时穿过相机、或从相机后方一步进入可见区的粒子也从低透明度开始淡入，不会突现。
  * 深度门控：物理在相机后方、或预测位置已越过镜头的粒子恒不可见——后者若不
  * 拦下，z 环绕会先把它丢到远平面、近距渐隐随即失效，于是以满透明度闪现。
  * 远距处理：按预测深度越过远平面（cameraZ + 1000）后平滑淡出，在盒子世界
- * z 下限（cameraZ - zMin）处完全透明——此后所有 z/x/y 环绕都在不可见区域
- * 发生，消除远距小粒子凭空消失 / 凭空冒出 / 远距闪现。
+ * 远 fade 终点完全透明；该终点到 zMin 之间还留出 Z_WRAP_MARGIN 的透明缓冲带，
+ * 使 z 环绕的落点也处于完全透明区域，消除远距小粒子凭空消失 / 冒出 / 闪现。
  * 视锥门控：仅覆盖 billboard 屏幕半径与少量外推余量，不再补偿渲染期风场位移。
  *
  * @constant {string}
@@ -265,9 +276,9 @@ ${WGSL_PARTICLE}
 
 ${WGSL_RENDER_UNIFORMS}
 
-// 近距处理常量：屏幕半径封顶（物理像素）与近距渐隐距离（世界单位）
+// 近距处理常量：屏幕半径封顶（物理像素）。近距渐隐距离由 render uniform 的
+// nearDist 给出（随 speedFactor 变化，默认 35、最快档 96）。
 const MAX_SR: f32 = 48.0;
-const NEAR_DIST: f32 = 35.0;
 
 // 远距渐隐带的最小宽度（世界单位）：保证 smoothstep 的 edge0 < edge1 恒成立。
 const MIN_FAR_FADE: f32 = 32.0;
@@ -337,17 +348,19 @@ fn main(
   if (physDist <= 0.0 || predDist <= 0.0) {
     fade = 0.0;
   } else {
-    // 近距渐隐：dist < NEAR_DIST 的粒子 alpha 平滑衰减至 0（镜头前"化开"）。
-    if (dist <= NEAR_DIST) {
-      fade = smoothstep(0.0, NEAR_DIST, dist);
+    // 近距渐隐：dist < u.nearDist 的粒子 alpha 平滑衰减至 0（镜头前"化开"）。
+    if (dist <= u.nearDist) {
+      fade = smoothstep(0.0, u.nearDist, dist);
     }
 
     // 远距渐隐：按预测深度越过远平面（cameraZ + 1000，即 JS 侧 MAX_DIST）
-    // 后平滑淡出，到世界 z 下限对应的深度（cameraZ - zMin，盒子世界远端
-    // 环绕平面）时完全透明。该深度之后所有环绕（z 环绕落点、x/y 环绕）都
-    // 发生在屏外或已完全淡出——消除：① 远距粒子 z 环绕瞬移到相机后方
-    // （凭空消失）；② 相机后方粒子 z 环绕落到远距可见区（凭空冒出）；
-    // ③ 远距 x/y 环绕在屏内闪现。
+    // 后平滑淡出，到 farFadeEnd 时完全透明。zMin 在 farFadeEnd 之外还留了
+    // Z_WRAP_MARGIN 的透明缓冲带：wrapRange 的越界量最多约一个步长（< 16），
+    // 因此远端环绕的落点仍在 farFadeEnd 之外，完全透明；近端 zMax 同样余出
+    // Z_WRAP_MARGIN，环绕落点始终在相机后，靠近距渐隐随远离相机平滑淡入。
+    // 所有环绕（z 落点、x/y 环绕）都发生在屏外或已完全淡出——消除：
+    // ① 远距粒子 z 环绕瞬移到相机后方（凭空消失）；② 相机后方粒子 z 环绕
+    // 落到远距可见区（凭空冒出）；③ 远距 x/y 环绕在屏内闪现。
     // 用预测深度：风场已进入物理位置，渐隐跟随真实轨迹，不再需要"必须用
     // 未受扰动的物理深度，否则透明度随风场呼吸"的旧约束。
     // 起点取 MAX_DIST（cameraZ + 1000）与"远端环绕面前 MIN_FAR_FADE"的较小值：
@@ -355,7 +368,7 @@ fn main(
     // 世界参数下 farFadeEnd 恒大于 MAX_DIST（见 _updateWorldSize 的不变量），
     // 所以这里取到的始终是 MAX_DIST；万一将来常量被调坏，也只是把渐隐带压窄，
     // 不会退化成 edge0 > edge1 的未定义行为。
-    let farFadeEnd = u.cameraZ - u.zMin;
+    let farFadeEnd = u.cameraZ - u.zMin - f32(${Z_WRAP_MARGIN});
     let farFadeStart = min(
       u.cameraZ + f32(${FAR_PLANE_OFFSET}),
       farFadeEnd - MIN_FAR_FADE,
@@ -448,6 +461,24 @@ fn main(
 /** @type {?GPUDevice} */
 let _device = null;
 
+/**
+ * @type {number} 设备代次；每次成功取到新设备时递增。
+ *
+ * 用于判断事件的归属：旧设备迟到的事件因新设备已把代次递增而过期；
+ * 当前设备上由本模块主动 destroy() 产生的合成 lost 另由
+ * _selfDestroyedDevices 排除。
+ */
+let _deviceEpoch = 0;
+
+/**
+ * 本模块主动 destroy() 的设备集合。
+ *
+ * destroy() 会让 device.lost 以 reason "destroyed" 兑现；这是清理自身造成的
+ * 合成事件，不代表真实设备丢失。lost 回调据此忽略它，避免把确定性错误或
+ * 初始化失败后的主动清理误当成可重试故障。
+ */
+const _selfDestroyedDevices = new WeakSet();
+
 /** @type {?GPUCanvasContext} */
 let _context = null;
 
@@ -518,12 +549,12 @@ const _computeUniformU32 = new Uint32Array(_computeUniformData.buffer);
 
 /**
  * Render uniform 共用缓冲区（Float32Array 视图）。
- * 布局：[focalLength, cameraZ, screenW, screenH, particleRadius, pink, extrapFactor, extrapPhase, worldHalf, yHalf, zMin, zMax]
- * 共 12 个 f32 → 48 字节。
+ * 布局：[focalLength, cameraZ, screenW, screenH, particleRadius, pink, extrapFactor, extrapPhase, worldHalf, yHalf, zMin, zMax, nearDist]
+ * 共 13 个 f32 → 52 字节。
  *
  * @type {Float32Array}
  */
-const _renderUniformData = new Float32Array(12);
+const _renderUniformData = new Float32Array(13);
 
 /**
  * 每帧 render uniform 临时缓冲区（两个 f32，写入 offset 24）：
@@ -604,6 +635,19 @@ const DEFAULT_SPEED_FACTOR = SPEED_REF / DEFAULT_SPEED;
  */
 let _speedFactor = DEFAULT_SPEED_FACTOR;
 
+/** @type {number} 近距渐隐的最小距离（世界单位）；默认速度下维持原有的 35。 */
+const NEAR_DIST_MIN = 35;
+
+/**
+ * @type {number} 每单位 speedFactor 增加的近距渐隐距离。
+ *
+ * 最快档（speedFactor=3）时 nearDist = 96：单步最大 z 位移约 11.6 世界单位，
+ * 粒子从相机后方一步进入可见区时首帧 alpha 仍只有约 3%，随后按近距曲线淡入，
+ * 不会在镜头前突然以较明显透明度出现。默认 speedFactor=0.75 时 32×0.75=24，
+ * 仍取最小值 35，因此默认观感不变。
+ */
+const NEAR_DIST_PER_SPEED = 32;
+
 /** @type {boolean} 当前粉色模式开关。 */
 let _pink = false;
 
@@ -630,11 +674,11 @@ let _worldHalf = 2000; // 初始值，稍后会被 _updateWorldSize 覆盖
 /** @type {number} 世界 y 半高（盒子世界：远 fade 终点视锥半高 + 余量）。 */
 let _yHalf = 2000;
 
-/** @type {number} 世界 z 下限（盒子世界：可见深度带远端环绕平面）。 */
-let _zMin = -2000;
+/** @type {number} 世界 z 下限（远 fade 终点之外再留 Z_WRAP_MARGIN 的环绕平面）。 */
+let _zMin = -2016;
 
-/** @type {number} 世界 z 上限（盒子世界：相机后 1 单位环绕落点）。 */
-let _zMax = 1001;
+/** @type {number} 世界 z 上限（盒子世界：相机后 Z_WRAP_MARGIN 单位的环绕落点）。 */
+let _zMax = 1016;
 
 /** @type {number} 相机 Z 坐标。 */
 const CAMERA_Z = 1000;
@@ -673,13 +717,14 @@ let _rafId = null;
 let _initAttempts = 0;
 
 /**
- * @type {boolean} 是否曾经成功初始化过。
+ * @type {boolean} 本会话是否成功拿到过 GPUDevice。
  *
- * 用来区分"首帧就失败"（例如机器根本没有 WebGPU，重试必然复现，不重试）与
- * "曾经能跑、后来设备丢了"（值得重试）。不能用 _initAttempts 判断——它成功
- * 后会清零，于是"计数器 > 1"不再等价于"曾经成功过"。
+ * 用来区分「从未拿到设备」（无 WebGPU、adapter 为 null、requestDevice 失败；
+ * 重试必然复现，不重试）与「已经拿到 device 后失败」（后续 getContext /
+ * configure / pipeline / buffer 创建抛错，或 device.lost；可能是瞬时的，值得
+ * 按 MAX_INIT_ATTEMPTS 上限重试）。不能用 _initAttempts 判断——它成功后会清零。
  */
-let _everReady = false;
+let _everAcquiredDevice = false;
 
 /** @type {?number} 设备丢失后的重试定时器句柄。 */
 let _retryTimer = null;
@@ -734,11 +779,16 @@ function randomRange(min, max) {
  *
  * 同时释放对 GPU 资源的引用：绑定组 / 管线 / 缓冲区 / 描述符里缓存的 view /
  * 上一次提交的命令缓冲各自都持有 device 引用，只置空 _device 会让整张失效设备图
- * 保持可达。重试时 _initGPU 会重建它们。
+ * 保持可达。这里还会主动 unconfigure 画布上下文并 destroy 设备，真正释放交换链
+ * 与设备本身；destroy() 产生的合成 lost（reason "destroyed"）由
+ * _selfDestroyedDevices 标记并在 lost 回调中忽略。需要重试的调用方（真实 lost、
+ * 帧内异常、_abortInit）各自负责安排重试，本函数不直接调度。
  *
  * @returns {void}
  */
 function _shutdown() {
+  const device = _device;
+  const context = _context;
   _device = null;
   _queue = null;
   // 一并置空对失效设备的引用（含上下文：重试时 canvas.getContext('webgpu')
@@ -767,6 +817,23 @@ function _shutdown() {
     cancelAnimationFrame(_rafId);
     _rafId = null;
   }
+  // 先解除上下文配置，再销毁设备。unconfigure() 不会清掉屏幕上已呈现的最后一帧
+  // （实测 canvas 仍保留冻结画面），因此设备丢失到重试之间的静止雪景仍然保留。
+  if (context) {
+    try {
+      context.unconfigure();
+    } catch {
+      // configure 尚未成功或上下文已失效：没有可释放的配置。
+    }
+  }
+  if (device) {
+    _selfDestroyedDevices.add(device);
+    try {
+      device.destroy();
+    } catch {
+      // 设备可能已经丢失或已被销毁；清理失败不应阻断后续重试。
+    }
+  }
 }
 
 /**
@@ -789,13 +856,13 @@ function _recordLossAndShouldStop(now) {
 }
 
 /**
- * 安排一次设备重试（只用于设备丢失后的恢复）。
+ * 安排一次 GPU 初始化重试。
  *
- * 设备丢失（驱动重置、切换独显/核显、DWM 重置等）通常是瞬态的，
- * 重新 requestAdapter + requestDevice 一般能拿回一个新设备；而
- * uncapturederror（校验错误）是确定性的，重试必然复现，因此不走这里。
- * 尝试次数以 MAX_INIT_ATTEMPTS 封顶（每轮初始化独立计）、间隔 RETRY_DELAY_MS，
- * 避免无限重试刷屏。
+ * 用于设备丢失后的恢复，也用于「已拿到 device 但资源初始化失败」的情况：
+ * 两者都可能是瞬态的（驱动重置、GPU 进程尚未就绪等）。而从未拿到设备的
+ * 机器不走这里，uncapturederror（确定性校验错误）也不走这里。尝试次数以
+ * MAX_INIT_ATTEMPTS 封顶（每轮初始化独立计）、间隔 RETRY_DELAY_MS，避免无限
+ * 重试刷屏。
  *
  * @returns {void}
  */
@@ -805,7 +872,7 @@ function _scheduleRetry() {
   }
   if (_initAttempts >= MAX_INIT_ATTEMPTS) {
     console.warn(
-      `[particles] 设备丢失后重试 ${_initAttempts} 次仍未恢复，停止重试，回退到纯 CSS 背景`,
+      `[particles] 粒子初始化重试 ${_initAttempts} 次仍未恢复，停止重试，回退到纯 CSS 背景`,
     );
     return;
   }
@@ -816,14 +883,35 @@ function _scheduleRetry() {
 }
 
 /**
- * 初始化失败时的统一出口：致停；只有"曾经成功初始化过"的机器才继续重试——
- * 首帧就失败的机器（例如根本没有 WebGPU）重试必然复现，不安排重试。
+ * 真实设备丢失或运行时同步 GPU 异常后的限流重试入口。
+ *
+ * 与 _scheduleRetry 的分工：本函数先按 LOSS_WINDOW_MS 窗口限流（短时间丢太多
+ * 次就放弃），再交给 _scheduleRetry 检查 MAX_INIT_ATTEMPTS 并提供间隔。
+ * 帧内/清空画布异常路径会先 _shutdown() 销毁设备，合成 lost 被忽略，因此由
+ * 这里显式安排重试，与真实 lost 共用同一套限流。
+ *
+ * @returns {void}
+ */
+function _scheduleGpuFailureRetry() {
+  if (_recordLossAndShouldStop(performance.now())) {
+    console.warn(
+      `[particles] ${LOSS_WINDOW_MS / 60000} 分钟内 GPU 反复失效，停止重试，回退到纯 CSS 背景`,
+    );
+    return;
+  }
+  _scheduleRetry();
+}
+
+/**
+ * 初始化失败时的统一出口：致停。只有成功拿到过 device 的机器才继续重试：
+ * 从未拿到设备（例如根本没有 WebGPU / adapter 为 null）时重试必然复现，不安排
+ * 重试；拿到 device 后资源创建失败可能是瞬态的，复用同一重试预算。
  *
  * @returns {void}
  */
 function _abortInit() {
   _shutdown();
-  if (_everReady) {
+  if (_everAcquiredDevice) {
     _scheduleRetry();
   }
 }
@@ -832,9 +920,9 @@ function _abortInit() {
  * 根据当前屏幕宽高比重新计算世界尺寸（盒子世界），并更新 uniforms。
  *
  * x 半宽取远平面视锥覆盖范围（+10% 余量，下限 2000），保证 x 环绕永远
- * 在屏幕外；y 半高取远 fade 终点处视锥半高（+10% 余量），z 范围收紧为
- * 可见深度带 + 相机后 1 单位环绕落点——避免粒子预算躺在相机后方和
- * 远平面之外睡觉。
+ * 在屏幕外；y 半高取远 fade 终点处视锥半高（+10% 余量）；z 范围收紧为
+ * 可见深度带两端各加 Z_WRAP_MARGIN 的透明缓冲带——既避免粒子预算躺在
+ * 相机后方/远平面之外睡觉，又让 z 环绕的落点始终处于完全透明区域。
  *
  * @returns {void}
  */
@@ -861,9 +949,11 @@ function _updateWorldSize() {
   // 未定义行为。
   // y 半高：远 fade 终点处视锥半高 × 1.1 余量，保证 y 环绕始终在屏外
   _yHalf = Math.ceil(Math.tan(FOV / 2) * farFadeEnd * 1.1);
-  // z 范围：可见深度带 [cameraZ - farFadeEnd, cameraZ] + 相机后 1 单位环绕落点
-  _zMin = CAMERA_Z - farFadeEnd;
-  _zMax = CAMERA_Z + 1;
+  // z 范围：可见深度带 [cameraZ - farFadeEnd, cameraZ] 两端各加 Z_WRAP_MARGIN。
+  // 远端额外 16 单位在 fade 终点之外；近端额外 16 单位在相机后（最快档
+  // 单步 z 位移约 11.6，环绕落点不会越过相机出现在前方）。
+  _zMin = CAMERA_Z - farFadeEnd - Z_WRAP_MARGIN;
+  _zMax = CAMERA_Z + Z_WRAP_MARGIN;
   // 重新写入 uniforms（如果设备已就绪）
   _writeComputeUniforms();
   _writeRenderUniforms();
@@ -1044,7 +1134,7 @@ function _writeComputeUniforms() {
 /**
  * 将 render uniform 数据写入 GPU 缓冲区。
  *
- * 布局：[focalLength, cameraZ, screenW, screenH, particleRadius, pink, extrapFactor, extrapPhase, worldHalf, yHalf, zMin, zMax]
+ * 布局：[focalLength, cameraZ, screenW, screenH, particleRadius, pink, extrapFactor, extrapPhase, worldHalf, yHalf, zMin, zMax, nearDist]
  * extrapFactor 与 extrapPhase 会被写两遍：这里写**当前值**，handleFrame
  * 每帧再用最新值按 offset 24 覆盖（见 _extrapData）。这是刻意的双保险——属性
  * 回调可能发生在帧间，全量写一次让缓冲区在任意时刻都自洽，而帧内那次才是提交
@@ -1069,6 +1159,11 @@ function _writeRenderUniforms() {
   _renderUniformData[9] = _yHalf;
   _renderUniformData[10] = _zMin;
   _renderUniformData[11] = _zMax;
+  // 近距渐隐随速度放大，保证最快档单步跨过相机时也不会从明显透明度开始。
+  _renderUniformData[12] = Math.max(
+    NEAR_DIST_MIN,
+    NEAR_DIST_PER_SPEED * _speedFactor,
+  );
   _queue.writeBuffer(_renderUniformBuf, 0, _renderUniformData);
 }
 
@@ -1137,6 +1232,8 @@ async function _acquireDevice() {
     }
     _device = device;
     _queue = device.queue;
+    _everAcquiredDevice = true;
+    _deviceEpoch++;
     return device;
   } catch {
     return null;
@@ -1146,31 +1243,34 @@ async function _acquireDevice() {
 /**
  * 为本次创建的 device 挂上两道监听。
  *
- * 两道监听都以传入的实例为准：重试成功后旧设备的迟到事件不得影响新设备，
- * 否则一个迟到的校验错误会把刚恢复的设备再打掉。
+ * 两道监听都以本次创建时的 epoch 隔离：重试成功后旧设备的迟到事件
+ * （lost / uncapturederror）不得影响新设备，否则一个迟到的校验错误会把刚
+ * 恢复的设备再打掉。本模块主动 destroy() 产生的合成 lost（"destroyed"）也
+ * 会被忽略；真实设备丢失才由 lost 回调安排重试。
  *
  * @param {GPUDevice} device - 本次创建的设备实例。
+ * @param {number} epoch - 该设备创建时的 _deviceEpoch 快照。
  * @returns {void}
  */
-function _wireDeviceListeners(device) {
+function _wireDeviceListeners(device, epoch) {
   // 设备丢失（驱动重置 / 切换独显核显 / DWM 重置 / 页面抢占等）：先致停，
   // 再安排一次有上限的重试——这类丢失通常是瞬态的，重新取设备即可恢复。
   device.lost.then((info) => {
-    if (_device !== device) {
+    if (epoch !== _deviceEpoch || _selfDestroyedDevices.has(device)) {
       return;
     }
     console.warn('[particles] WebGPU 设备丢失:', info.reason, info.message);
-    _shutdown();
-    // 翻转型故障限流：恢复后立刻又丢时，每轮成功都会清零 _initAttempts，重试会
-    // 以 RETRY_DELAY_MS 为周期无限重建设备（约 1800 次/小时）。窗口内丢失过频即
-    // 放弃，进入与"重试次数耗尽"相同的终态（雪花停住、CSS 背景仍在）。
-    if (_recordLossAndShouldStop(performance.now())) {
-      console.warn(
-        `[particles] ${LOSS_WINDOW_MS / 60000} 分钟内设备反复丢失，停止重试，回退到纯 CSS 背景`,
-      );
+    if (_device === device) {
+      _shutdown();
+    }
+    // 帧内异常、uncapturederror 与初始化失败在 _shutdown() 时已把设备记入
+    // _selfDestroyedDevices，并各自安排（或不安排）了重试；能走到这里的是
+    // 真正的设备丢失，由本回调负责限流与重试。从未取得设备的机器不重试，
+    // 与 _abortInit 的语义保持一致。
+    if (!_everAcquiredDevice) {
       return;
     }
-    _scheduleRetry();
+    _scheduleGpuFailureRetry();
   });
 
   // GPU 校验错误（submit/dispatch 等）不会抛 JS 异常，只走 uncapturederror
@@ -1178,7 +1278,7 @@ function _wireDeviceListeners(device) {
   // 兑现"任何 GPU 异常停止循环"的行为约定，同时避免每帧重复报错刷屏。
   // 校验错误是确定性的，重试必然复现，因此这里不做重试。
   device.addEventListener('uncapturederror', (ev) => {
-    if (_device !== device) {
+    if (epoch !== _deviceEpoch || _device !== device) {
       return;
     }
     console.warn('[particles] 未捕获的 GPU 错误，粒子已停止:', ev.error);
@@ -1187,11 +1287,11 @@ function _wireDeviceListeners(device) {
 }
 
 /**
- * 创建两个 uniform 缓冲区（compute 28 B / render 48 B）。
+ * 创建两个 uniform 缓冲区（compute 28 B / render 52 B）。
  *
  * 大小必须与 WGSL 侧 struct 一致：compute 的 Uniforms 是 7 个字段（含 u32
- * count），render 的是 12 个 f32。字段顺序与 JS 索引写入的对应关系见
- * _writeComputeUniforms / _writeRenderUniforms。
+ * count），render 的是 13 个 f32（含末尾的 nearDist）。字段顺序与 JS 索引写入
+ * 的对应关系见 _writeComputeUniforms / _writeRenderUniforms。
  *
  * @param {GPUDevice} device - 本次初始化拿到的设备。
  * @returns {void}
@@ -1202,7 +1302,7 @@ function _createUniformBuffers(device) {
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
   _renderUniformBuf = device.createBuffer({
-    size: 48, // 12 个 f32
+    size: 52, // 13 个 f32
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
 }
@@ -1294,8 +1394,9 @@ function _createRenderPipeline(device, vertexModule, fragmentModule) {
  * 任何失败路径（无 WebGPU 支持、adapter 获取失败、设备创建失败、
  * 上下文/管线/缓冲区创建异常、uncapturederror）均经 _shutdown() 释放设备
  * 并停止可能已在运行的 rAF 循环，此时 CSS 背景层仍持续可见。
- * 设备获取与资源创建类失败走 _abortInit()：重试过程中的失败会再安排一次
- * 重试，首帧就失败（例如机器本就没有 WebGPU）则不再重试。
+ * 设备获取与资源创建类失败走 _abortInit()：从未拿到 device（例如机器本就没有
+ * WebGPU / adapter 或 device 不可用）不再重试；拿到 device 后的资源创建失败则
+ * 复用 MAX_INIT_ATTEMPTS 预算继续重试（初始化尝试本身也计入）。
  *
  * @returns {Promise<void>}
  */
@@ -1316,13 +1417,13 @@ async function _initGPUResources() {
     _abortInit();
     return;
   }
-  _wireDeviceListeners(device);
-
   try {
-    // 异步等待期间可能发生过 resize，此处读取 canvas 的"当前"尺寸。
-    _screenW = canvas.width;
-    _screenH = canvas.height;
-    _focalLength = _screenH / (2 * Math.tan(FOV / 2));
+    _wireDeviceListeners(device, _deviceEpoch);
+
+    // 异步等待期间可能发生过 resize。若 resize 事件仍在 150ms 防抖窗口里，
+    // canvas.width/height 还是旧尺寸；先按当前窗口立即对齐，避免按旧宽高比
+    // 计算世界并播种粒子（防抖稍后触发时尺寸已一致，不会重复清屏/重播）。
+    _applyCanvasSize();
 
     _context = canvas.getContext('webgpu');
     _guard(_context, '获取 webgpu 上下文失败');
@@ -1340,17 +1441,16 @@ async function _initGPUResources() {
     _createPipelines(device);
 
     _createParticleBuffers(device);
-    // 先按当前 canvas 尺寸定好世界，再播种粒子：异步初始化期间若发生过
-    // resize，这里算出的才是这颗 canvas 真正要用的盒子。世界尺寸只由宽高比
-    // 决定，因此同比例换分辨率（1080p → 4K）不改变任何边界。
+    // 初始化开头已按当前窗口对齐过 canvas 与世界；这里在资源就绪后再算一次，
+    // 然后播种粒子。世界尺寸只由宽高比决定，因此同比例换分辨率
+    // （1080p → 4K）不改变任何边界。
     _updateWorldSize();
     _uploadFreshParticleData();
 
-    // 初始化成功：清空本轮尝试计数，并记下"这台机器能跑 WebGPU"。计数清零让
-    // 下一次设备丢失重新拿到完整的重试预算（否则它会跨进程累加，几次丢失之后
-    // 就永久退化成纯 CSS 背景）；_everReady 让后续失败仍然值得重试。
+    // 初始化成功：清空本轮尝试计数。计数清零让下一次设备丢失或初始化失败
+    // 重新拿到完整的重试预算（否则它会跨进程累加，几次失败之后就永久退化成
+    // 纯 CSS 背景）。_everAcquiredDevice 已在 _acquireDevice() 里置位。
     _initAttempts = 0;
-    _everReady = true;
 
     // 竞态兜底：settings.js 在模块加载时（设备就绪前）就调用了 start()，
     // 彼时 _device 为 null 会被跳过——若不在设备就绪后重启循环，帧循环
@@ -1449,6 +1549,7 @@ function handleFrame(timestamp) {
   } catch (err) {
     console.warn('[particles] 帧渲染失败，粒子已停止:', err);
     _shutdown();
+    _scheduleGpuFailureRetry();
   }
 }
 
@@ -1497,6 +1598,7 @@ function _clearParticles() {
   } catch (err) {
     console.warn('[particles] 清空画布失败，粒子已停止:', err);
     _shutdown();
+    _scheduleGpuFailureRetry();
   }
 }
 
@@ -1514,6 +1616,9 @@ let _dprQuery = null;
  * 按当前窗口尺寸与 devicePixelRatio 重建 canvas backing store。
  *
  * 重新计算画布物理分辨率与投影焦距，并重算世界尺寸。
+ * 若世界边界因宽高比变化而缩小，则重播粒子初始数据，避免旧坐标落在新边界外
+ * 后被 wrapRange 折回可见区、造成一次屏内跳变；同宽高比缩放、边界只扩大时
+ * 保留原有粒子状态。
  * GPU 尚未就绪时 uniform 写入自行跳过，且 _initGPU 就绪时读取的是 canvas
  * 当前尺寸，故异步初始化期间 resize 不丢失。
  *
@@ -1523,13 +1628,36 @@ function _applyCanvasSize() {
   if (!canvas) {
     return;
   }
+  const prevWorldHalf = _worldHalf;
+  const prevYHalf = _yHalf;
+  const prevZMin = _zMin;
+  const prevZMax = _zMax;
   const dpr = window.devicePixelRatio || 1;
   _screenW = Math.max(1, Math.floor(window.innerWidth * dpr));
   _screenH = Math.max(1, Math.floor(window.innerHeight * dpr));
-  canvas.width = _screenW;
-  canvas.height = _screenH;
+  // 尺寸未变时不重写 canvas.width/height：赋值会重置 backing store、清掉当前帧。
+  // 初始化路径可能刚对齐过尺寸，随后旧的 resize 防抖回调再跑一次时不应闪黑。
+  if (canvas.width !== _screenW || canvas.height !== _screenH) {
+    canvas.width = _screenW;
+    canvas.height = _screenH;
+  }
   _focalLength = _screenH / (2 * Math.tan(FOV / 2));
   _updateWorldSize();
+
+  // 边界缩小后，旧粒子状态可能在新世界之外；若留给 shader 的 wrapRange 处理，
+  // 它们会被折回盒内，其中一部分会落在当前可见区域，看起来像雪花瞬间传送。
+  // 这时直接按新边界重播一份初始数据（并重置帧计时），让粒子场在一次 resize
+  // 后从头开始；边界只扩大或不变时旧状态仍全部合法，继续保留。
+  const shrunk =
+    _worldHalf < prevWorldHalf ||
+    _yHalf < prevYHalf ||
+    _zMin > prevZMin ||
+    _zMax < prevZMax;
+  if (shrunk && _queue && _buf0 && _buf1) {
+    _uploadFreshParticleData();
+    _lastTime = 0;
+    _accum = 0;
+  }
 }
 
 /**
@@ -1595,6 +1723,9 @@ _watchDevicePixelRatio();
  *
  * 幂等调用——如果 rAF 已在运行则忽略。
  * 仅当设备就绪且粒子数 > 0 时才真正启动，避免空转。
+ * 每次从停止状态重新启动都清零 `_lastTime` / `_accum`：设备丢失重试成功时，
+ * 上一次帧时间戳可能已是数秒前，不清零会在首帧按 200ms 上限一次补十几步物理，
+ * 造成可见瞬移；这也与 setCount 从 0 恢复时的重置保持一致。
  *
  * @returns {void}
  */
@@ -1603,6 +1734,8 @@ export function start() {
     return;
   }
   if (_device && _count > 0) {
+    _lastTime = 0;
+    _accum = 0;
     _rafId = requestAnimationFrame(frameLoop);
   }
 }
@@ -1672,6 +1805,8 @@ export function setSpeed(s) {
   _speedFactor =
     Number.isFinite(x) && x > 0 ? SPEED_REF / x : DEFAULT_SPEED_FACTOR;
   _writeComputeUniforms();
+  // nearDist 随 speedFactor 变化，render uniform 也要同步刷新。
+  _writeRenderUniforms();
 }
 
 /**

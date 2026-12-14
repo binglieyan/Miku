@@ -11,7 +11,7 @@ import type { WPPropertyListener } from '../js/settings.js';
 
 declare global {
   interface Window {
-    /** 引擎在属性加载与变更时调用的监听器，见 `js/settings.js`。 */
+    /** 引擎在属性加载与变更、界面语言切换时调用的监听器，见 `js/settings.js`。 */
     wallpaperPropertyListener: WPPropertyListener;
   }
 }

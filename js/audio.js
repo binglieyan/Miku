@@ -104,6 +104,15 @@ let _retryDelay = RETRY_MIN_MS;
 let _unavailable = false;
 
 /**
+ * @type {boolean} 播放是否已真正开始（play() Promise 已 resolve 且未暂停）。
+ *
+ * 不能用 `!audio.paused` 代替：audio.play() 会同步把 paused 置为 false，
+ * 但此时资源可能仍在加载，还没有任何声音。加载期间的音量调整只记录目标值，
+ * 等淡入真正开始时再按目标值走完整斜坡。
+ */
+let _started = false;
+
+/**
  * 关闭状态下先把音量压到 0：避免页面加载时从 HTMLMediaElement 默认的
  * volume = 1 起一条没有意义的 fade-out，也减少旧 ramp 与 play() 的竞态窗口。
  */
@@ -239,6 +248,9 @@ function play() {
     return;
   }
 
+  // 本次 play() 只是发起请求，尚未真正出声；成功回调里才置为 true。
+  _started = false;
+
   // 开始播放前取消可能仍在进行的旧淡入/淡出：典型场景是页面加载时
   // setMusicEnabled(false) 起了一条 1→0 的 fade，用户在它结束前打开音乐。
   // 不清掉的话，旧 interval 会在 play() pending 期间继续改 volume。
@@ -250,6 +262,8 @@ function play() {
 
   const started = audio.play();
   if (!started || typeof started.then !== 'function') {
+    // 旧实现没有返回 Promise：play() 返回即视为已开始，保持音量跟随可用。
+    _started = true;
     rampTo(_volume, FADE_MS);
     return;
   }
@@ -258,13 +272,28 @@ function play() {
     () => {
       // play() 可能在用户关闭音乐之后才 resolve：此时不能再淡入，否则会
       // 取消 setMusicEnabled(false) 正在进行的 fade-out，甚至跳过 pause。
-      if (!_enabled || _unavailable) {
+      if (!_enabled || _unavailable || audio.paused) {
         return;
       }
+      _started = true;
       _retryDelay = RETRY_MIN_MS;
       rampTo(_volume, FADE_MS);
     },
     () => {
+      // 自动播放被策略拦截时，浏览器可能还没开始加载资源（preload="none"），
+      // error 事件也就不会触发，缺文件会变成无限静默重试。若元素仍处于
+      // “从未加载过”的空闲状态（readyState=HAVE_NOTHING=0、networkState=
+      // NETWORK_IDLE=1、error=null），主动 load() 一次，让 404/解码失败暴露
+      // 出来；若文件正常但仍被拦，load 在后台完成，重试阶梯照常等待用户手势。
+      if (
+        _enabled &&
+        !_unavailable &&
+        !audio.error &&
+        audio.readyState === 0 &&
+        audio.networkState === 1
+      ) {
+        audio.load();
+      }
       // 被策略拦截：不打印、不弹窗，退避后重试。
       scheduleRetry();
     },
@@ -301,6 +330,7 @@ if (audio) {
       return;
     }
     _unavailable = true;
+    _started = false;
     clearTimeout(_retryTimer);
     _retryTimer = 0;
     clearInterval(_rampTimer);
@@ -324,7 +354,7 @@ if (audio) {
       [
         `[audio] 音频加载失败（MediaError ${code}：${reason}）：${src}`,
         '        安静运行中，壁纸其它功能不受影响。',
-        '        要加音乐：把 .flac 文件放进 music/ 并改名成 bgm.flac，然后重新加载壁纸。',
+        '        要加音乐：把 .flac 文件放进 music/ 并改名成 bgm.flac，然后在属性面板里把音乐开关关掉再打开一次（或重新加载壁纸）。',
         '        步骤见 music/README.md，或创意工坊页面上的说明。',
       ].join('\n'),
     );
@@ -375,8 +405,10 @@ export function setMusicEnabled(enabled) {
       // 上一次可能因为文件不存在失败过。用户重新打开开关时给文件一次机会：
       // 也许他刚把 bgm.flac 放进去，不必为此重启整个壁纸。
       play();
-    } else {
+    } else if (_started) {
       // 已经出声（例如关闭后又迅速打开）：把淡出中被打断的音量拉回去。
+      // 若 `paused === false` 但 `_started` 仍为 false，说明 play() 还在
+      // 加载中：不要提前起音量斜坡，等成功回调按完整淡入处理。
       rampTo(_volume, FADE_MS);
     }
     return;
@@ -388,6 +420,7 @@ export function setMusicEnabled(enabled) {
   // 以免淡出期间用户又打开了音乐却被这里补上一记 pause。
   rampTo(0, FADE_MS, () => {
     if (!_enabled) {
+      _started = false;
       audio.pause();
     }
   });
@@ -396,7 +429,8 @@ export function setMusicEnabled(enabled) {
 /**
  * 设置音量。
  *
- * 播放中即时跟随（VOLUME_MS 的短斜坡）；暂停中只记录，下次淡入时使用。
+ * 播放中即时跟随（VOLUME_MS 的短斜坡）；暂停中或 play() 尚在加载、还没有
+ * 真正出声时只记录，下次淡入时使用。
  *
  * 这里**不能**用 FADE_MS：属性面板的滑块拖动时会连续发来一串值，每个值都排
  * 一条 1.2s 的斜坡，声音会永远落后滑块一截，松手后还要再追 1 秒多才到位。
@@ -415,7 +449,7 @@ export function setVolume(level) {
 
   _volume = clampVolume(n / 100);
 
-  if (audio && _enabled && !audio.paused) {
+  if (audio && _enabled && _started && !audio.paused) {
     rampTo(_volume, VOLUME_MS, undefined, VOLUME_STEP_MS);
   }
 }
