@@ -77,7 +77,7 @@
 
 - **优先级**：中低（默认 `aSpeed=2000` 下几乎不可见；只在最快档明显）
 - **状态**：✅ 已修复（原为已确认：真实 WebGPU compute 读回 + CPU/蒙特卡洛模拟）
-- **位置**：[js/particles.js:55](js/particles.js#L55)、[js/particles.js:351-377](js/particles.js#L351-L377)、[js/particles.js:630-641](js/particles.js#L630-L641)、[js/particles.js:952-956](js/particles.js#L952-L956)、[js/particles.js:986-1009](js/particles.js#L986-L1009)、[js/particles.js:1803-1810](js/particles.js#L1803-L1810)
+- **位置**：[js/particles.js:55](js/particles.js#L55)、[js/particles.js:351-377](js/particles.js#L351-L377)、[js/particles.js:630-641](js/particles.js#L630-L641)、[js/particles.js:952-956](js/particles.js#L952-L956)、[js/particles.js:986-1009](js/particles.js#L986-L1009)、[js/particles.js:1809-1816](js/particles.js#L1809-L1816)
 - **原因（修复前）**：`_zMax = CAMERA_Z + 1` 只留了 1 个世界单位的「相机后方」余量，隐含假设单步 z 位移小于 1。但 `aSpeed=500` 时 `speedFactor = 1500/500 = 3`，初始 `|velZ|` 最大 `5.333 × sin45° ≈ 3.771`，乘 3 得约 11.3，再加风场 Δz 约 0.19，**单步 z 位移最大约 11.5 世界单位**。粒子从远端 `zMin` 越过边界后，`wrapRange` 会落到 `zMax − δ = 1001 − δ`；δ > 1 时落点已经位于相机前方（dist = 1000 − z，最大约 10），而 `NEAR_DIST = 35` 的近距渐隐此时只到约 0.18，alpha 约 0.14–0.25，于是粒子在镜头前以明显透明度出现、随后快速变亮。
 - **GPU 读回证据（修复前）**（16:9：`worldHalf=3002`、`yHalf=1787`、`zMin=-1116.36`、`zMax=1001`、`cameraZ=1000`）：
   - `speedFactor=3`，粒子 `(0, 0, zMin+0.5)`、`velZ=-3.771` → 输出 `posZ ≈ 990.345` → `dist ≈ 9.655` → 近距 fade ≈ 0.186 → alpha ≈ 0.14，且在屏幕中心附近（`px≈-0.49, py≈-0.38`）。
@@ -103,12 +103,12 @@
 
 - **优先级**：低
 - **状态**：✅ 已修复（原为已复现：真实 Chrome 设备 `destroy()` → 2s 重试 → 首帧 `dispatchWorkgroups` 12 次）
-- **位置**：[js/particles.js:1493-1500](js/particles.js#L1493-L1500)、[js/particles.js:1732-1741](js/particles.js#L1732-L1741)、[js/particles.js:1450-1459](js/particles.js#L1450-L1459)；对比 [js/particles.js:1784-1788](js/particles.js#L1784-L1788)
+- **位置**：[js/particles.js:1493-1500](js/particles.js#L1493-L1500)、[js/particles.js:1738-1747](js/particles.js#L1738-L1747)、[js/particles.js:1450-1459](js/particles.js#L1450-L1459)；对比 [js/particles.js:1790-1794](js/particles.js#L1790-L1794)
 - **原因**：`_shutdown()` 取消了 rAF，但没有清 `_lastTime` / `_accum`；2s 后重试成功，`start()` 请求的新首帧拿到 `timestamp - _lastTime ≈ 2s`，`elapsed = Math.min(..., 200)` 取上限 200ms，一次补约 12 个固定步（`_accum` 还可能带旧余量）。`setCount` 从 0 恢复时专门清过这两个值，恢复路径漏了。
 - **现象**：恢复首帧最多推进 200ms；默认速度约 48 世界单位，`aSpeed=500` 约 190 世界单位（近处约可对应几十像素到百像素），是一次可见跳变。
 - **建议修法**：在 `start()` 成功请求新 rAF 时，或 `_initGPUResources` 成功调用 `start()` 前清零 `_lastTime`、`_accum`（注意不要影响正常 `start()` 幂等调用）。补测：设备丢失重试、`setCount(0)` 恢复。
 - **改动范围 / 风险**：几行；低风险。
-- **修复记录（2026-12-14）**：在 [js/particles.js:1732-1741](js/particles.js#L1732-L1741) 的 `start()` 实际进入启动分支（`_rafId === null && _device && _count > 0`）时清零 `_lastTime` / `_accum`；`_rafId !== null` 的幂等调用直接返回，不会打断正在运行的计时。`setCount` 从 0 恢复的独立重置分支保持原样；`_shutdown()` 不需要额外改动——所有重新开始渲染的路径都会经过 `start()`。同步更新 `start()` JSDoc 与 [CLAUDE.md](CLAUDE.md) 的 failure handling 说明。
+- **修复记录（2026-12-14）**：在 [js/particles.js:1738-1747](js/particles.js#L1738-L1747) 的 `start()` 实际进入启动分支（`_rafId === null && _device && _count > 0`）时清零 `_lastTime` / `_accum`；`_rafId !== null` 的幂等调用直接返回，不会打断正在运行的计时。`setCount` 从 0 恢复的独立重置分支保持原样；`_shutdown()` 不需要额外改动——所有重新开始渲染的路径都会经过 `start()`。同步更新 `start()` JSDoc 与 [CLAUDE.md](CLAUDE.md) 的 failure handling 说明。
 - **修复后验证（真实 Chrome 158 + WebGPU）**：设备 `destroy()` → 约 2s 重试建立新 device → 首个恢复帧 `dispatchWorkgroups = 0`，其后按正常节奏 0/1 步推进（偶发 2 步来自 headless 帧间隔抖动）；修复前该帧固定为 12 步（约 200ms）。共记录恢复后前 10 个 submit，未见集中补帧。`setCount(0)` 清屏与恢复、初始启动、正常渲染均正常；`oxlint`/`eslint` 0 报错，`oxfmt --check` 通过。
 
 ### BUG-05　设备丢失重试可能被抢先执行的 `_shutdown()` 跳过（竞态）
@@ -243,7 +243,7 @@
 
 - **优先级**：极低（原为模拟 / 待确认）
 - **状态**：✅ 已修复
-- **位置**：[js/particles.js:243-245](js/particles.js#L243-L245)、[js/particles.js:332-334](js/particles.js#L332-L334)、[js/particles.js:929-960](js/particles.js#L929-L960)、[js/particles.js:1627-1661](js/particles.js#L1627-L1661)
+- **位置**：[js/particles.js:243-245](js/particles.js#L243-L245)、[js/particles.js:332-334](js/particles.js#L332-L334)、[js/particles.js:929-960](js/particles.js#L929-L960)、[js/particles.js:1627-1667](js/particles.js#L1627-L1667)
 - **原问题**：当世界边界因宽高比变化而收缩时，旧粒子坐标落在新边界外，shader 的 `wrapRange` 会按模把它折回新盒内；部分落点进入可见区（9:16→16:9 模拟约 0.6–0.75% 全部粒子可见跳变 >25% 屏），造成一次明显传送。旧注释把这种「一次归位」当作可接受取舍。
 - **修复方案（2026-12-14 已落地）**：
   1. `_applyCanvasSize()` 在调用 `_updateWorldSize()` 前保存旧边界 `_worldHalf` / `_yHalf` / `_zMin` / `_zMax`；更新后检测任一边界是否缩小（`_worldHalf < prevWorldHalf`、`_yHalf < prevYHalf`、`_zMin > prevZMin`、`_zMax < prevZMax`）。
@@ -258,16 +258,17 @@
   - 960×540 @DPR2（同宽高比、仅 DPR 变化）：哈希不变、越界 0 → 状态保留。
   - 真实 rAF 下做 1920×1080→1080×1920 resize 并截图：粒子正常渲染，无 console/GPU 错误；`oxlint`/`eslint`/`oxfmt` 通过。
 - **取舍 / 风险**：宽高比变化导致任一边界缩小时，整个粒子场会重置一次（而非只重播越界粒子）；重置发生在 canvas 清空之后，视觉上是新雪场开始，不会让旧粒子在屏内跳点。同宽高比缩放、边界扩大不受影响。
+- **2026-12-14 复审修正（同宽高比浮点误判）**：原实现直接比较旧/新边界。同宽高比换分辨率时 double 计算的 `farFadeEnd` 会有 1e-13 级尾差（例如 1920×1080→1440×810 使 `_zMin` 增加 4.55e-13，而 GPU 的 f32 uniform 完全没变），会被严格比较误判为「边界缩小」→ 整场重播（32KB 粒子 buffer 写入 2→4 次、hash 改变），违反「同宽高比保留状态」。修复：`_applyCanvasSize()` 先记录旧宽高比，仅在宽高比确实变化时才启用 shrink 判定（[js/particles.js:1635](js/particles.js#L1635)、[js/particles.js:1652-1661](js/particles.js#L1652-L1661)）。扩展 `bug12-resize-probe`：1920×1080→1440×810 及再→1280×720 的 bounds / 两缓冲 hash 均保持不变；随后 16:9→4:3 仍重播（hash 改变）、4:3→16:9 仍保留、DPR 变化仍保留，全部通过且无异常。
 
 ### BUG-13　初始化完成前 150ms 内 resize，可能按旧宽高比播种粒子
 
 - **优先级**：极低
 - **状态**：✅ 已修复
-- **位置**：[js/particles.js:1420-1426](js/particles.js#L1420-L1426)、[js/particles.js:1443-1448](js/particles.js#L1443-L1448)、[js/particles.js:1638-1643](js/particles.js#L1638-L1643)、[js/particles.js:1668-1677](js/particles.js#L1668-L1677)
+- **位置**：[js/particles.js:1420-1426](js/particles.js#L1420-L1426)、[js/particles.js:1443-1448](js/particles.js#L1443-L1448)、[js/particles.js:1639-1644](js/particles.js#L1639-L1644)、[js/particles.js:1674-1683](js/particles.js#L1674-L1683)
 - **原问题**：初始化 await 设备期间发生 resize，事件进入 150ms 防抖窗口；`_initGPUResources` 恢复后读取 `canvas.width/height`（仍是旧尺寸）并据此计算世界、播种粒子，随后防抖才把世界改成新宽高比。边界缩小的情形可由 BUG-12 的重播兜底，但边界只扩大时（如 4:3→16:9）会保留旧 4:3 范围播种的粒子，新露出的区域密度偏低，且初始 canvas / 世界用的仍是旧宽高比。
 - **修复方案（2026-12-14 已落地）**：
   1. `_initGPUResources()` 在拿到设备、创建 GPU 资源之前调用 `_applyCanvasSize()`（[js/particles.js:1420-1426](js/particles.js#L1420-L1426)），按当前 `window.innerWidth/Height × dpr` 立即对齐 canvas、焦距和世界尺寸；即使 resize 事件还停在 150ms 防抖窗口里，初次播种也直接使用当前宽高比。
-  2. `_applyCanvasSize()` 仅在目标物理尺寸与 `canvas.width/height` 不同时重写这两个属性（[js/particles.js:1638-1643](js/particles.js#L1638-L1643)；重写会清空 backing store）。初始化对齐后，稍后触发的旧防抖回调不会再次清屏/重播；`_updateWorldSize()` 仍会执行，但同宽高比下边界不变，不会触发 BUG-12 重播。
+  2. `_applyCanvasSize()` 仅在目标物理尺寸与 `canvas.width/height` 不同时重写这两个属性（[js/particles.js:1639-1644](js/particles.js#L1639-L1644)；重写会清空 backing store）。初始化对齐后，稍后触发的旧防抖回调不会再次清屏/重播；`_updateWorldSize()` 仍会执行，但同宽高比下边界不变，不会触发 BUG-12 重播。
   3. 若防抖先于初始化触发，init 恢复时读到的已是新尺寸；两种时序都使用当前窗口尺寸。
 - **修复后验证（真实 Chrome 158 + WebGPU：gated `requestAdapter` + 冻结 150ms 防抖 + 手动 rAF + 双缓冲坐标读回）**：
   - 初始 1440×1080；init 等待 adapter 期间 resize 到 1920×1080，防抖尚未触发（canvas 仍 1440×1080，`innerWidth=1920`），随后放行 init。
@@ -302,8 +303,8 @@
 
 | 编号 | 问题 | 位置 | 说明 / 建议 |
 |---|---|---|---|
-| BUG-14 | 画布 backing size 未按 `device.limits.maxTextureDimension2D` 限制 | [js/particles.js:1627-1661](js/particles.js#L1627-L1661)、[js/particles.js:1428-1438](js/particles.js#L1428-L1438) | 最小保证限制 8192；如 5K2K@200% 得 10240×4320、8K@150% 也会超，可能 `getCurrentTexture()` 触发 validation error → 永久 shutdown。普通显示器/4K 不会遇到。 |
-| BUG-15 | `setSpeed` 极小正数可令 `1500 / x` 溢出为 `Infinity` | [js/particles.js:1803-1810](js/particles.js#L1803-L1810) | 如 `x=1e-320` → speedFactor Infinity → 位置 NaN。UI 滑杆范围 500–3500，实际不可达；若追求可防御，可要求 `Number.isFinite(SPEED_REF / x)`。 |
+| BUG-14 | 画布 backing size 未按 `device.limits.maxTextureDimension2D` 限制 | [js/particles.js:1627-1667](js/particles.js#L1627-L1667)、[js/particles.js:1428-1438](js/particles.js#L1428-L1438) | 最小保证限制 8192；如 5K2K@200% 得 10240×4320、8K@150% 也会超，可能 `getCurrentTexture()` 触发 validation error → 永久 shutdown。普通显示器/4K 不会遇到。 |
+| BUG-15 | `setSpeed` 极小正数可令 `1500 / x` 溢出为 `Infinity` | [js/particles.js:1809-1816](js/particles.js#L1809-L1816) | 如 `x=1e-320` → speedFactor Infinity → 位置 NaN。UI 滑杆范围 500–3500，实际不可达；若追求可防御，可要求 `Number.isFinite(SPEED_REF / x)`。 |
 
 ---
 

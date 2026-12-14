@@ -1632,6 +1632,7 @@ function _applyCanvasSize() {
   const prevYHalf = _yHalf;
   const prevZMin = _zMin;
   const prevZMax = _zMax;
+  const prevAspect = _screenW / _screenH;
   const dpr = window.devicePixelRatio || 1;
   _screenW = Math.max(1, Math.floor(window.innerWidth * dpr));
   _screenH = Math.max(1, Math.floor(window.innerHeight * dpr));
@@ -1648,11 +1649,16 @@ function _applyCanvasSize() {
   // 它们会被折回盒内，其中一部分会落在当前可见区域，看起来像雪花瞬间传送。
   // 这时直接按新边界重播一份初始数据（并重置帧计时），让粒子场在一次 resize
   // 后从头开始；边界只扩大或不变时旧状态仍全部合法，继续保留。
+  // 同宽高比缩放时边界在数学上不变，但 double 计算的 farFadeEnd 可能相差
+  // 1e-13 级尾差（例如 1920×1080→1440×810 的 _zMin）。只有宽高比确实变化
+  // 时才把「边界变小」当作需要重播，避免把浮点噪声误判成缩小。
+  const aspectChanged = _screenW / _screenH !== prevAspect;
   const shrunk =
-    _worldHalf < prevWorldHalf ||
-    _yHalf < prevYHalf ||
-    _zMin > prevZMin ||
-    _zMax < prevZMax;
+    aspectChanged &&
+    (_worldHalf < prevWorldHalf ||
+      _yHalf < prevYHalf ||
+      _zMin > prevZMin ||
+      _zMax < prevZMax);
   if (shrunk && _queue && _buf0 && _buf1) {
     _uploadFreshParticleData();
     _lastTime = 0;
