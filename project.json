@@ -1,6 +1,6 @@
 {
 	"contentrating" : "Everyone",
-	"description" : "原画师：\r\n千夜QYS3（pixiv ID：7210261）\r\n注：已获得原画师授权。\r\n\r\n支持背景音乐（默认关闭，仅支持 .flac）\r\n\r\n本作品未附带 music/bgm.flac，可按下面四步自备：\r\n\r\n1. 在「已安装」里右键本壁纸 → 在资源管理器中打开。\r\n2. 把音频放进 music 文件夹，改名为 bgm.flac。\r\n3. 在属性面板里手动打开「播放背景音乐」（默认关闭），并确保音量不为 0。\r\n4. 如果之前已经开着音乐并加载失败，把「播放背景音乐」关掉再打开一次即可重新读取文件（无需重启 Wallpaper Engine）。\r\n\r\n注意：\r\n· 仅支持 .flac 格式。mp3 / m4a / wav / ogg 等不会播放，请先转成 flac。\r\n· Workshop 更新会覆盖整个作品文件夹，更新后音乐需重新放入一次。\r\n· 音频由使用者自行提供，不随本壁纸分发；其版权与使用范围由使用者自行确认。\r\n\r\n作者推荐 BGM：Ólafur Arnalds《Near Light》。",
+	"description" : "原画师：\r\n千夜QYS3（pixiv ID：7210261）\r\n注：已获得原画师授权。\r\n\r\n支持背景音乐（默认关闭，仅支持 .flac）\r\n\r\n本作品未附带 music/bgm.flac，可按下面四步自备：\r\n\r\n1. 在「已安装」里右键本壁纸 → 在资源管理器中打开。\r\n2. 把音频放进 music 文件夹，改名为 bgm.flac。\r\n3. 切换到别的壁纸再切回来（或重启 Wallpaper Engine）。\r\n4. 在属性面板里手动打开「播放背景音乐」（默认关闭），并确保音量不为 0。\r\n\r\n注意：\r\n· 仅支持 .flac 格式。mp3 / m4a / wav / ogg 等不会播放，请先转成 flac。\r\n· Workshop 更新会覆盖整个作品文件夹，更新后音乐需重新放入一次。\r\n· 音频由使用者自行提供，不随本壁纸分发；其版权与使用范围由使用者自行确认。\r\n\r\n作者推荐 BGM：Ólafur Arnalds《Near Light》。",
 	"file" : "index.html",
 	"general" : 
 	{
@@ -195,8 +195,8 @@
 	"snapshotoverlay" : "",
 	"tags" : [ "Anime" ],
 	"title" : "[雪中Miku] [4k] [原画师: 千夜QYS3]",
-	"type" : "Web",
-	"version" : 17,
+	"type" : "web",
+	"version" : 18,
 	"visibility" : "public",
 	"workshopid" : "3755473060",
 	"workshopurl" : "steam://url/CommunityFilePage/3755473060"
