@@ -72,7 +72,7 @@ Miku/
 ├── project.json         # Wallpaper Engine metadata and property definitions
 ├── preview.jpg          # Steam Workshop preview
 ├── images/
-│   └── bg.png           # 4K background artwork
+│   └── bg.webp          # 4K background artwork (lossless WebP)
 ├── music/
 │   ├── README.en.md     # English "how to add music" guide
 │   ├── README.md        # Chinese "how to add music" guide
@@ -218,7 +218,7 @@ ES modules and loads directly in Wallpaper Engine:
 
 The project's **source code** is released under the [MIT License](LICENSE).
 
-**Third-party artwork is not covered by that license**: `images/bg.png` and
+**Third-party artwork is not covered by that license**: `images/bg.webp` and
 `preview.jpg` are works by **千夜 QYS3** (Pixiv ID 7210261), used with permission in
 this wallpaper project. They are not "Software" under the MIT license and may not be
 extracted, redistributed separately, or used in other projects. This scope is

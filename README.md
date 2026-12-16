@@ -66,7 +66,7 @@ Miku/
 ├── project.json         # Wallpaper Engine 壁纸元数据 & 属性定义
 ├── preview.jpg          # 创意工坊预览图
 ├── images/
-│   └── bg.png           # 4K 背景原画
+│   └── bg.webp          # 4K 背景原画（无损 WebP）
 ├── music/
 │   ├── README.md        # 「如何添加背景音乐」教程（中文）
 │   ├── README.en.md     # 「如何添加背景音乐」教程（英文）
@@ -183,7 +183,7 @@ pnpm format        # oxfmt 代码格式化
 
 本项目的**源代码**采用 [MIT 许可证](LICENSE) 开源。
 
-**第三方美术素材不在该许可范围内**：`images/bg.png` 与 `preview.jpg` 是原画师 **千夜 QYS3**（Pixiv ID 7210261）的作品，已获授权在本壁纸项目中使用；它们不属于 MIT 许可所定义的 Software，不得单独提取、二次分发或用于其它项目。这一范围说明写在 [LICENSE](LICENSE) 正文之后的「License scope」一节。
+**第三方美术素材不在该许可范围内**：`images/bg.webp` 与 `preview.jpg` 是原画师 **千夜 QYS3**（Pixiv ID 7210261）的作品，已获授权在本壁纸项目中使用；它们不属于 MIT 许可所定义的 Software，不得单独提取、二次分发或用于其它项目。这一范围说明写在 [LICENSE](LICENSE) 正文之后的「License scope」一节。
 
 **背景音乐同样不在 MIT 许可范围内**：`music/` 下的音频文件由使用者自行提供，仓库不附带音频，也不对其授权状况做任何担保——请确认拥有它的使用与分发权利。
 

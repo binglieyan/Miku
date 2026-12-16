@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-Wallpaper Engine "web" type wallpaper — a 4K Miku snow scene. `images/bg.png` renders as a CSS `background` layer, and a transparent WebGPU canvas overlays animated particle snow on top via browser compositing.
+Wallpaper Engine "web" type wallpaper — a 4K Miku snow scene. `images/bg.webp` renders as a CSS `background` layer, and a transparent WebGPU canvas overlays animated particle snow on top via browser compositing.
 
 ## Development commands
 
@@ -115,4 +115,4 @@ FLAC is the default because it is an open codec Chromium/CEF always decodes (no 
 
 ## Licensing
 
-Code is MIT (`LICENSE`). `images/bg.png` and `preview.jpg` are © 原画师 千夜QYS3 (Pixiv ID 7210261), used with permission — they are excluded from the MIT grant by the "License scope" notice appended to `LICENSE`; do not extract or redistribute them. `images/bg.png` (3840×2160) is currently 6,285,815 bytes (commit `7234daa`); that version differs from the earlier lossless re-compression in `0d90cbc` (15.32 MB → 9.18 MB, pixel-identical) and from the original (8,209,433 pixels differ, PSNR ≈34.2 dB), so it is no longer pixel-identical to the artist's original; the original bytes remain recoverable from git history (`a5d2f6d`).
+Code is MIT (`LICENSE`). `images/bg.webp` and `preview.jpg` are © 原画师 千夜QYS3 (Pixiv ID 7210261), used with permission — they are excluded from the MIT grant by the "License scope" notice appended to `LICENSE`; do not extract or redistribute them. `images/bg.webp` (3840×2160, 5,036,038 bytes) is a lossless WebP transcode of the previous 6,285,815-byte `images/bg.png` (commit `7234daa`) and is pixel-identical to that PNG; that PNG already differed from the earlier lossless re-compression in `0d90cbc` (15.32 MB → 9.18 MB, pixel-identical) and from the original (8,209,433 pixels differ, PSNR ≈34.2 dB), so the WebP is still not pixel-identical to the artist's original; the original bytes remain recoverable from git history (`a5d2f6d`), as does the previous PNG.
