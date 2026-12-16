@@ -380,8 +380,10 @@ fn main(
 
   // 视锥门控只需覆盖 billboard 本身的屏幕半径（再加少量外推余量）；
   // 风场已进入物理位置，不再需要用 ±110 世界单位的宽渐隐带来掩盖渲染/物理不一致。
-  let halfW = predDist * u.screenW / (2.0 * u.focalLength);
-  let halfH = predDist * u.screenH / (2.0 * u.focalLength);
+  // 两轴共用一次除法，避免每个顶点重复计算同一个分母。
+  let predScale = predDist / (2.0 * u.focalLength);
+  let halfW = predScale * u.screenW;
+  let halfH = predScale * u.screenH;
   let edgeMargin = max(12.0, MAX_SR * max(predDist, 0.0) / max(u.focalLength, 1.0) + 8.0);
   if (abs(px) > halfW) {
     fade *= 1.0 - smoothstep(halfW, halfW + edgeMargin, abs(px));
@@ -689,6 +691,9 @@ const MAX_DIST = CAMERA_Z + FAR_PLANE_OFFSET;
 /** @type {number} 视场角（弧度），75°。 */
 const FOV = (75 * Math.PI) / 180;
 
+/** @type {number} 半视场角正切；焦距与视锥边界共用，避免重复 Math.tan。 */
+const TAN_HALF_FOV = Math.tan(FOV / 2);
+
 /** @type {number} 角度转弧度系数。 */
 const TO_RAD = Math.PI / 180;
 
@@ -927,7 +932,7 @@ function _abortInit() {
  * @returns {void}
  */
 function _updateWorldSize() {
-  const halfH = Math.tan(FOV / 2) * MAX_DIST;
+  const halfH = TAN_HALF_FOV * MAX_DIST;
   const halfW = halfH * (_screenW / _screenH);
   const newHalf = Math.ceil(Math.max(halfW, halfH) * 1.1);
   // 下限 2000：极窄屏（竖屏）下视锥变小，仍保证世界体积不至于过小
@@ -948,7 +953,7 @@ function _updateWorldSize() {
   // 至少宽 73 世界单位。着色器端另有 MIN_FAR_FADE 兜底，常量被调坏时也不会出现
   // 未定义行为。
   // y 半高：远 fade 终点处视锥半高 × 1.1 余量，保证 y 环绕始终在屏外
-  _yHalf = Math.ceil(Math.tan(FOV / 2) * farFadeEnd * 1.1);
+  _yHalf = Math.ceil(TAN_HALF_FOV * farFadeEnd * 1.1);
   // z 范围：可见深度带 [cameraZ - farFadeEnd, cameraZ] 两端各加 Z_WRAP_MARGIN。
   // 远端额外 16 单位在 fade 终点之外；近端额外 16 单位在相机后（最快档
   // 单步 z 位移约 11.6，环绕落点不会越过相机出现在前方）。
@@ -1153,8 +1158,9 @@ function _writeRenderUniforms() {
   _renderUniformData[4] = PARTICLE_RADIUS;
   _renderUniformData[5] = _pink ? 1.0 : 0.0;
   // extrapFactor / extrapPhase：写入当前值（handleFrame 每帧刷新这两个字段）
-  _renderUniformData[6] = _speedFactor * (_accum / FIXED_STEP);
-  _renderUniformData[7] = _accum / FIXED_STEP / PHYSICS_HZ;
+  const fractionalSteps = _accum / FIXED_STEP;
+  _renderUniformData[6] = _speedFactor * fractionalSteps;
+  _renderUniformData[7] = fractionalSteps / PHYSICS_HZ;
   _renderUniformData[8] = _worldHalf;
   _renderUniformData[9] = _yHalf;
   _renderUniformData[10] = _zMin;
@@ -1529,8 +1535,9 @@ function handleFrame(timestamp) {
 
     // extrapFactor：基础速度的分数步外推；
     // extrapPhase：同一分数步对应的风场相位增量（整步 = 1/PHYSICS_HZ 相位）。
-    _extrapData[0] = _speedFactor * (_accum / FIXED_STEP);
-    _extrapData[1] = _accum / FIXED_STEP / PHYSICS_HZ;
+    const fractionalSteps = _accum / FIXED_STEP;
+    _extrapData[0] = _speedFactor * fractionalSteps;
+    _extrapData[1] = fractionalSteps / PHYSICS_HZ;
     _queue.writeBuffer(_renderUniformBuf, 24, _extrapData);
 
     _colorAttachment.view = _context.getCurrentTexture().createView();
@@ -1642,7 +1649,7 @@ function _applyCanvasSize() {
     canvas.width = _screenW;
     canvas.height = _screenH;
   }
-  _focalLength = _screenH / (2 * Math.tan(FOV / 2));
+  _focalLength = _screenH / (2 * TAN_HALF_FOV);
   _updateWorldSize();
 
   // 边界缩小后，旧粒子状态可能在新世界之外；若留给 shader 的 wrapRange 处理，
